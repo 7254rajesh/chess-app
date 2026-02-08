@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  gamesAsWhite Game[] @relation("WhitePlayer")
+  gamesAsBlack Game[] @relation("BlackPlayer")
+  gamesWon     Game[] @relation("Winner")
+
+  @@map("users")
+}
+
+model Game {
+  id            String      @id @default(uuid())
+  
+  whitePlayerId String      @map("white_player_id")
+  blackPlayerId String      @map("black_player_id")
+  winnerId      String?     @map("winner_id")
+  
+  status        GameStatus  @default(ACTIVE)
+  result        GameResult?
+  
+  currentFen    String      @default("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") @map("current_fen")
+  pgn           String      @default("")
+  moveCount     Int         @default(0) @map("move_count")
+  
+  drawOfferedBy String?     @map("draw_offered_by")
+  drawOfferedAt DateTime?   @map("draw_offered_at")
+  
+  createdAt     DateTime    @default(now()) @map("created_at")
+  startedAt     DateTime?   @map("started_at")
+  endedAt       DateTime?   @map("ended_at")
+  
+  whitePlayer   User        @relation("WhitePlayer", fields: [whitePlayerId], references: [id])
+  blackPlayer   User        @relation("BlackPlayer", fields: [blackPlayerId], references: [id])
+  winner        User?       @relation("Winner", fields: [winnerId], references: [id])
+  
+  @@index([whitePlayerId])
+  @@index([blackPlayerId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("games")
+}
+
+enum GameStatus {
+  WAITING
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+enum GameResult {
+  CHECKMATE
+  RESIGNATION
+  STALEMATE
+  DRAW_AGREEMENT
+  DRAW_REPETITION
+  DRAW_FIFTY_MOVE
+  DRAW_INSUFFICIENT
+  TIMEOUT
+  ABANDONMENT
+}
