@@ -1,5 +1,5 @@
-import { Chess } from 'chess.js';
-import { prisma } from '../index';
+import { Chess } from "chess.js";
+import { prisma } from "../index";
 
 // In-memory storage for active games
 const activeGames = new Map<string, Chess>();
@@ -8,25 +8,25 @@ export const gameService = {
   // Create a new game
   createGame: async (whitePlayerId: string, blackPlayerId: string) => {
     const chess = new Chess();
-    
+
     const game = await prisma.game.create({
       data: {
         whitePlayerId,
         blackPlayerId,
-        status: 'ACTIVE',
+        status: "ACTIVE",
         currentFen: chess.fen(),
-        pgn: '',
+        pgn: "",
         moveCount: 0,
         startedAt: new Date(),
       },
       include: {
         whitePlayer: {
-          select: { id: true, username: true }
+          select: { id: true, username: true },
         },
         blackPlayer: {
-          select: { id: true, username: true }
-        }
-      }
+          select: { id: true, username: true },
+        },
+      },
     });
 
     // Store chess instance in memory
@@ -49,10 +49,10 @@ export const gameService = {
 
     // Load from database
     const game = await prisma.game.findUnique({
-      where: { id: gameId }
+      where: { id: gameId },
     });
 
-    if (!game || game.status !== 'ACTIVE') {
+    if (!game || game.status !== "ACTIVE") {
       return null;
     }
 
@@ -64,56 +64,61 @@ export const gameService = {
   },
 
   // Make a move
-  makeMove: async (gameId: string, from: string, to: string, promotion?: string) => {
+  makeMove: async (
+    gameId: string,
+    from: string,
+    to: string,
+    promotion?: string,
+  ) => {
     console.log(`Making move: ${from} to ${to}, promotion: ${promotion}`);
-    
+
     const chess = activeGames.get(gameId);
     if (!chess) {
       console.error(`Chess instance not found for game ${gameId}`);
-      throw new Error('Game not found in memory');
+      throw new Error("Game not found in memory");
     }
 
-    console.log('Current FEN before move:', chess.fen());
+    console.log("Current FEN before move:", chess.fen());
 
     // Attempt move
     try {
       const move = chess.move({ from, to, promotion });
-      
+
       if (!move) {
-        console.error('Move returned null - invalid move');
-        throw new Error('Invalid move');
+        console.error("Move returned null - invalid move");
+        throw new Error("Invalid move");
       }
 
-      console.log('Move successful:', move);
+      console.log("Move successful:", move);
 
       // Update database
       const game = await prisma.game.update({
-        where: { id: gameId },
-        data: {
-          currentFen: chess.fen(),
-          pgn: chess.pgn(),
-          moveCount: { increment: 1 }
-        }
-      });
+  where: { id: gameId },
+  data: {
+    currentFen: chess.fen(),
+    pgn: chess.history().join(' '),
+    moveCount: { increment: 1 }
+  }
+});
 
-      console.log('Database updated, new FEN:', chess.fen());
+      console.log("Database updated, new FEN:", chess.fen());
 
       return {
         move: {
           from: move.from,
           to: move.to,
           san: move.san,
-          color: move.color
+          color: move.color,
         },
         fen: chess.fen(),
-        pgn: chess.pgn(),
+        pgn: chess.history().join(" "), // Just get move list
         isCheckmate: chess.isCheckmate(),
         isStalemate: chess.isStalemate(),
         isDraw: chess.isDraw(),
-        isCheck: chess.isCheck()
+        isCheck: chess.isCheck(),
       };
     } catch (error) {
-      console.error('Error making move:', error);
+      console.error("Error making move:", error);
       throw error;
     }
   },
@@ -121,16 +126,16 @@ export const gameService = {
   // End game
   endGame: async (gameId: string, result: string, winnerId?: string) => {
     const chess = activeGames.get(gameId);
-    
+
     await prisma.game.update({
       where: { id: gameId },
       data: {
-        status: 'COMPLETED',
+        status: "COMPLETED",
         result: result as any,
         winnerId: winnerId || null,
         endedAt: new Date(),
-        pgn: chess?.pgn() || ''
-      }
+        pgn: chess?.pgn() || "",
+      },
     });
 
     // Remove from active games
@@ -140,5 +145,5 @@ export const gameService = {
   // Clean up game from memory
   removeGame: (gameId: string) => {
     activeGames.delete(gameId);
-  }
+  },
 };
