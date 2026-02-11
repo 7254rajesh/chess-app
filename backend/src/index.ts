@@ -2,6 +2,7 @@ import express from 'express';
 import { createServer } from 'http';
 import { config } from 'dotenv';
 import { PrismaClient } from '@prisma/client';
+import cors from 'cors';
 import authRoutes from './routes/auth.routes';
 import gameRoutes from './routes/game.routes';
 import { initializeSocket } from './services/socket.service';
@@ -17,21 +18,34 @@ const PORT = process.env.PORT || 5000;
 // Initialize Prisma
 export const prisma = new PrismaClient();
 
-// Initialize Socket.IO
-const io = initializeSocket(httpServer);
-
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// CORS
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', 'http://localhost:3000');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.header('Access-Control-Allow-Credentials', 'true');
-  next();
-});
+// CORS - Allow frontend in both development and production
+const allowedOrigins = [
+  'http://localhost:3000',
+  process.env.FRONTEND_URL || '',
+].filter(Boolean);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow requests with no origin (like mobile apps or curl requests)
+    if (!origin) return callback(null, true);
+    
+    if (allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+
+// Initialize Socket.IO
+const io = initializeSocket(httpServer);
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -42,7 +56,8 @@ app.get('/health', (req, res) => {
   res.json({ 
     status: 'ok', 
     message: 'Chess backend is running',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    env: process.env.NODE_ENV || 'development'
   });
 });
 
@@ -76,7 +91,7 @@ app.use((req, res) => {
 
 // Start server
 httpServer.listen(PORT, () => {
-  console.log(`✅ Server running on http://localhost:${PORT}`);
+  console.log(`✅ Server running on port ${PORT}`);
   console.log(`📊 Health check: http://localhost:${PORT}/health`);
   console.log(`🔐 Auth endpoints:`);
   console.log(`   - POST http://localhost:${PORT}/api/auth/register`);
